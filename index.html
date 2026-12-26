@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>GitHub 登录</title>
+<style>
+  body { font-family: sans-serif; padding: 30px; max-width: 700px; margin: auto; }
+  button { padding: 10px 20px; font-size: 16px; margin: 5px; cursor: pointer; }
+  pre { background: #f4f4f4; padding: 15px; border-radius: 6px; overflow: auto; }
+  .code { font-size: 28px; font-weight: bold; color: #0969da; letter-spacing: 3px; }
+</style>
+</head>
+<body>
+
+<h2>GitHub 登录 Demo</h2>
+<button id="loginBtn">GitHub 登录</button>
+<button id="logoutBtn">退出登录</button>
+
+<div id="msg"></div>
+<pre id="userBox">未登录</pre>
+
+<script>
+const CLIENT_ID = 'Ov23liQyDfBwT9dNHvlF';
+const TOKEN_KEY = 'gh_token';
+
+const loginBtn  = document.getElementById('loginBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+const msgBox    = document.getElementById('msg');
+const userBox   = document.getElementById('userBox');
+
+(async function init() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) await showUser(token);
+})();
+
+loginBtn.onclick = async () => {
+  msgBox.textContent = '正在请求设备码...';
+  try {
+    const res1 = await fetch('https://github.com/login/device/code', {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: CLIENT_ID, scope: 'read:user' })
+    });
+    const data = await res1.json();
+
+    if (data.error) {
+      msgBox.textContent = '请求失败：' + JSON.stringify(data);
+      return;
+    }
+
+    msgBox.innerHTML = `
+      <p>请打开 <a href="${data.verification_uri}" target="_blank">${data.verification_uri}</a></p>
+      <p>输入下面的代码：</p>
+      <p class="code">${data.user_code}</p>
+      <p>等待授权中...</p>
+    `;
+
+    const interval = (data.interval || 5) * 1000;
+    const deadline = Date.now() + data.expires_in * 1000;
+
+    while (Date.now() < deadline) {
+      await sleep(interval);
+
+      const res2 = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: CLIENT_ID,
+          device_code: data.device_code,
+          grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
+        })
+      });
+      const tokenData = await res2.json();
+
+      if (tokenData.access_token) {
+        localStorage.setItem(TOKEN_KEY, tokenData.access_token);
+        msgBox.textContent = '✅ 登录成功！';
+        await showUser(tokenData.access_token);
+        return;
+      }
+      if (tokenData.error === 'authorization_pending') continue;
+      if (tokenData.error === 'slow_down') { await sleep(5000); continue; }
+
+      msgBox.textContent = '登录失败：' + JSON.stringify(tokenData);
+      return;
+    }
+    msgBox.textContent = '⏰ 设备码已过期，请重新点击登录。';
+  } catch (err) {
+    msgBox.textContent = '出错：' + err.message;
+  }
+};
+
+logoutBtn.onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  msgBox.textContent = '已退出';
+  userBox.textContent = '未登录';
+};
+
+async function showUser(token) {
+  try {
+    const res = await fetch('https://api.github.com/user', {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const user = await res.json();
+    if (user.login) {
+      userBox.textContent =
+        `用户名: ${user.login}\n昵称: ${user.name || '(无)'}\n头像: ${user.avatar_url}\n主页: ${user.html_url}`;
+    } else {
+      userBox.textContent = '读取用户信息失败：' + JSON.stringify(user);
+    }
+  } catch (err) {
+    userBox.textContent = '请求用户信息出错：' + err.message;
+  }
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+
+</body>
+</html>
