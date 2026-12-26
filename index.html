@@ -22,6 +22,7 @@
 <script>
 const CLIENT_ID = 'Ov23liQyDfBwT9dNHvlF';
 const TOKEN_KEY = 'gh_token';
+const PROXY = 'https://cors.isomorphic-git.org/';
 
 const loginBtn  = document.getElementById('loginBtn');
 const logoutBtn = document.getElementById('logoutBtn');
@@ -36,7 +37,8 @@ const userBox   = document.getElementById('userBox');
 loginBtn.onclick = async () => {
   msgBox.textContent = '正在请求设备码...';
   try {
-    const res1 = await fetch('https://github.com/login/device/code', {
+    // 通过代理请求设备码
+    const res1 = await fetch(PROXY + 'https://github.com/login/device/code', {
       method: 'POST',
       headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ client_id: CLIENT_ID, scope: 'read:user' })
@@ -61,7 +63,8 @@ loginBtn.onclick = async () => {
     while (Date.now() < deadline) {
       await sleep(interval);
 
-      const res2 = await fetch('https://github.com/login/oauth/access_token', {
+      // 通过代理换取 token
+      const res2 = await fetch(PROXY + 'https://github.com/login/oauth/access_token', {
         method: 'POST',
         headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -98,6 +101,7 @@ logoutBtn.onclick = () => {
 
 async function showUser(token) {
   try {
+    // api.github.com 本身支持 CORS，不用代理
     const res = await fetch('https://api.github.com/user', {
       headers: { Authorization: `Bearer ${token}` }
     });
